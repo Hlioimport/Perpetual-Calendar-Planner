@@ -1,19 +1,55 @@
 <!doctype html>
-<html lang="en">
+<html lang="pt-BR">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-    <meta name="theme-color" content="#4f46e5" />
+    <meta name="theme-color" id="theme-color-meta" content="#0f172a" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <meta name="apple-mobile-web-app-title" content="Agenda Perpétua" />
+    <meta name="apple-mobile-web-app-title" content="Perpetual Calendar Planner" />
+    <meta name="description" content="Aplicativo moderno de calendário perpétuo e planner inteligente sincronizado na nuvem com autenticação de usuário e compartilhamento." />
+    <meta property="og:title" content="Perpetual Calendar Planner" />
+    <meta property="og:description" content="Aplicativo moderno de calendário perpétuo e planner inteligente sincronizado na nuvem com autenticação de usuário e compartilhamento." />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <link rel="apple-touch-icon" sizes="192x192" href="/icon-192.png" />
+    <link rel="apple-touch-icon" sizes="512x512" href="/icon-512.png" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png" />
+    <link rel="icon" type="image/png" sizes="512x512" href="/icon-512.png" />
+    <link rel="icon" type="image/png" href="/icon-192.png" />
+    <link rel="shortcut icon" href="/icon-192.png" />
     <link rel="manifest" href="/manifest.json" />
-    <title>Agenda Perpétua — Sua Agenda Protegida</title>
+    <meta name="application-name" content="Agenda HP" />
+    <title>Perpetual Calendar Planner</title>
+    <script>
+      (function() {
+        try {
+          var t = localStorage.getItem('app_theme');
+          var meta = document.getElementById('theme-color-meta');
+          // Sincroniza exatamente com o padrão da aplicação (Modo Claro corporativo ou Escuro se salvo)
+          if (t === 'dark') {
+            document.documentElement.classList.add('dark');
+            document.documentElement.setAttribute('data-theme', 'dark');
+            if (meta) meta.setAttribute('content', '#0f172a');
+          } else {
+            document.documentElement.classList.remove('dark');
+            document.documentElement.setAttribute('data-theme', 'light');
+            if (meta) meta.setAttribute('content', '#ffffff');
+          }
+        } catch(e) {}
+      })();
+    </script>
   </head>
-  <body>
-    <div id="root"></div>
+  <body class="bg-slate-50 dark:bg-slate-900 text-slate-900 dark:text-slate-100 antialiased selection:bg-blue-600 selection:text-white min-h-screen">
+    <div id="root">
+      <div style="min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; background: #0f172a; color: #f8fafc; font-family: system-ui, -apple-system, sans-serif; text-align: center; padding: 24px;">
+        <div style="width: 60px; height: 60px; border-radius: 16px; background: linear-gradient(135deg, #4f46e5, #6366f1); display: flex; align-items: center; justify-content: center; font-size: 28px; box-shadow: 0 10px 25px rgba(79, 70, 229, 0.4); margin-bottom: 14px;">
+          📅
+        </div>
+        <h2 style="margin: 0 0 6px 0; font-size: 20px; font-weight: 800; letter-spacing: -0.02em; color: #ffffff;">Agenda HP</h2>
+        <p style="margin: 0 0 16px 0; font-size: 13px; color: #94a3b8;">Carregando compromissos e calendário...</p>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
-

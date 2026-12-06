@@ -9,7 +9,8 @@ import {
   ChevronDown,
   ChevronUp,
   Shield,
-  Smartphone
+  Smartphone,
+  Share2
 } from 'lucide-react';
 import { formatFullDatePT } from '../lib/dateUtils';
 
@@ -19,7 +20,9 @@ interface AppCoverProps {
   onOpenNewAppointment: () => void;
   onGoToday: () => void;
   onOpenAndroidModal?: () => void;
+  onOpenShareModal?: () => void;
   userEmail?: string | null;
+  currentTime?: Date;
 }
 
 export const AppCover: React.FC<AppCoverProps> = ({
@@ -28,7 +31,9 @@ export const AppCover: React.FC<AppCoverProps> = ({
   onOpenNewAppointment,
   onGoToday,
   onOpenAndroidModal,
-  userEmail
+  onOpenShareModal,
+  userEmail,
+  currentTime = new Date()
 }) => {
   const [isCollapsed, setIsCollapsed] = useState(false);
 
@@ -40,7 +45,7 @@ export const AppCover: React.FC<AppCoverProps> = ({
     let cancelled = 0;
 
     appointments.forEach((a) => {
-      const st = getEffectiveStatus(a);
+      const st = getEffectiveStatus(a, currentTime);
       if (st === 'pending') pending++;
       else if (st === 'in_progress') inProgress++;
       else if (st === 'completed') completed++;
@@ -54,7 +59,7 @@ export const AppCover: React.FC<AppCoverProps> = ({
       completed,
       cancelled
     };
-  }, [appointments]);
+  }, [appointments, currentTime]);
 
   const todayFormatted = formatFullDatePT(new Date());
 
@@ -75,7 +80,7 @@ export const AppCover: React.FC<AppCoverProps> = ({
             <div className="flex items-center gap-2">
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-indigo-500/20 border border-indigo-400/30 text-indigo-200 text-xs font-semibold backdrop-blur-xs">
                 <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-                <span>Capa Oficial • Agenda Perpétua</span>
+                <span>Capa Oficial • Perpetual Calendar Planner</span>
               </span>
               
               {userEmail && (
@@ -94,7 +99,7 @@ export const AppCover: React.FC<AppCoverProps> = ({
             />
 
             <p className="text-xs sm:text-sm text-slate-300 leading-relaxed font-normal">
-              Sua agenda perpétua pessoal com sincronização de status em tempo real (Roxo, Amarelo, Verde e Vermelho), gestão de anotações e navegação ilimitada de anos.
+              Seu planejador perpétuo com sincronização de status em tempo real (Roxo, Amarelo, Verde e Vermelho), gestão de anotações e navegação temporal contínua.
             </p>
           </div>
 
@@ -128,6 +133,17 @@ export const AppCover: React.FC<AppCoverProps> = ({
                 <CalendarIcon className="w-3.5 h-3.5 text-indigo-300" />
                 <span>Hoje</span>
               </button>
+
+              {onOpenShareModal && (
+                <button
+                  onClick={onOpenShareModal}
+                  className="px-3.5 py-2.5 bg-emerald-500 hover:bg-emerald-600 active:bg-emerald-700 text-white rounded-xl text-xs font-semibold shadow-md shadow-emerald-500/20 flex items-center gap-1.5 transition"
+                  title="Convidar amigos e contatos pelo WhatsApp"
+                >
+                  <Share2 className="w-3.5 h-3.5" />
+                  <span>Convidar no WhatsApp</span>
+                </button>
+              )}
 
               {onOpenAndroidModal && (
                 <button

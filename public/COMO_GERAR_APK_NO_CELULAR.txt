@@ -1,0 +1,39 @@
+===================================================================
+AGENDA HP • COMO GERAR SEU APK NO CELULAR E COMPARTILHAR COM OUTROS
+===================================================================
+
+Você pode transformar estes arquivos em um aplicativo APK nativo 
+utilizando o seu aplicativo "Construtor de APK" (ou htmltoapk / Web2Apk):
+
+MÉTODO 1 (VIA GITHUB PAGES - RECOMENDADO PARA COMPARTILHAR COM OUTRAS PESSOAS):
+Por que este método é o melhor para compartilhar com amigos/colegas?
+Porque gera um link público mundial permanente e gratuito, sem travas do Google!
+1. Crie uma conta ou repositório no https://github.com (exemplo: agenda-hp).
+2. Suba o arquivo "index-standalone.html" baixado no app (salvando como "index.html").
+3. No GitHub, vá em Settings > Pages > Branch: main > Save.
+4. O GitHub gerará o seu link permanente oficial: https://seunome.github.io/agenda-hp/
+5. Qualquer pessoa que abrir esse link pode instalar diretamente pelo Chrome ("Instalar aplicativo").
+6. E no app Construtor de APK, ao escolher a opção "Website / URL" com esse link do GitHub,
+   o APK gerado funcionará perfeitamente para QUALQUER PESSOA no mundo!
+
+MÉTODO 2 (USANDO O ARQUIVO HTML LOCAL DIRETO NO CELULAR):
+1. Abra o aplicativo "Construtor ..." no seu celular Android.
+2. Selecione a opção "Arquivo Local" (Local HTML / Local File).
+3. Selecione o arquivo "index-standalone.html" ou "index.html".
+4. Preencha as configurações do aplicativo:
+   - Nome do Aplicativo: Agenda HP
+   - Nome do Pacote (Package Name): com.agendahp.app (ou com.agendahp.v2)
+   - Versão: 1.0.0
+   - Ícone: selecione o arquivo icon-512.png (incluído nesta pasta).
+5. Clique em "Construir APK" ou "Gerar APK".
+6. Toque em "Instalar" no seu celular!
+* Observação ao compartilhar esse APK local com outras pessoas:
+  Para visualizar a agenda compartilhada, a pessoa deve entrar com "E-mail e Senha"
+  (utilizando o mesmo e-mail que você convidou no botão Compartilhar).
+
+MÉTODO 3 (DIRETO NO GOOGLE CHROME SEM PRECISAR DE NENHUM GERADOR):
+1. No Google Chrome do celular, abra o link oficial da sua Agenda.
+2. Toque no menu de 3 pontinhos (⋮) no canto superior direito.
+3. Desmarque a caixinha "Site para computador" (ela precisa estar desmarcada).
+4. Toque em "Instalar aplicativo" -> Instalar Agenda HP!
+===================================================================

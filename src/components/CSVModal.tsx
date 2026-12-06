@@ -92,33 +92,35 @@ export const CSVModal: React.FC<CSVModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm transition-opacity">
-      <div className="relative w-full max-w-lg bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 p-6 overflow-hidden space-y-5">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-slate-950/70 backdrop-blur-sm transition-opacity overflow-hidden">
+      <div className="relative w-full max-w-lg bg-white dark:bg-slate-900 rounded-2xl sm:rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800 flex flex-col max-h-[92vh] max-h-[92dvh] overflow-hidden my-auto animate-fade-in">
         
-        {/* Header */}
-        <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
-          <div>
-            <h3 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
-              <FileSpreadsheet className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
+        {/* Sticky Header */}
+        <div className="sticky top-0 z-20 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md px-4 sm:px-6 py-3.5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between shrink-0">
+          <div className="min-w-0 pr-2">
+            <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white flex items-center gap-2 truncate">
+              <FileSpreadsheet className="w-4 h-4 sm:w-5 sm:h-5 text-indigo-600 dark:text-indigo-400 shrink-0" />
               <span>Importar / Exportar CSV</span>
             </h3>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
               Gerencie sua agenda perpétua a partir do seu arquivo CSV
             </p>
           </div>
           <button
+            type="button"
             onClick={onClose}
-            className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 font-bold p-1 rounded-lg"
+            className="p-2 text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-xl transition shrink-0"
+            aria-label="Fechar"
           >
             ✕
           </button>
         </div>
 
-        {/* Tabs */}
-        <div className="flex border-b border-slate-200 dark:border-slate-800">
+        {/* Sticky Tabs */}
+        <div className="flex border-b border-slate-200 dark:border-slate-800 px-4 sm:px-6 shrink-0 bg-slate-50/50 dark:bg-slate-900/50">
           <button
             onClick={() => setActiveTab('import')}
-            className={`flex-1 py-2 text-xs font-bold border-b-2 transition ${
+            className={`flex-1 py-2.5 text-xs font-bold border-b-2 transition ${
               activeTab === 'import'
                 ? 'border-indigo-600 text-indigo-600 dark:text-indigo-400'
                 : 'border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400'
@@ -128,7 +130,7 @@ export const CSVModal: React.FC<CSVModalProps> = ({
           </button>
           <button
             onClick={() => setActiveTab('export')}
-            className={`flex-1 py-2 text-xs font-bold border-b-2 transition ${
+            className={`flex-1 py-2.5 text-xs font-bold border-b-2 transition ${
               activeTab === 'export'
                 ? 'border-indigo-600 text-indigo-600 dark:text-indigo-400'
                 : 'border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400'
@@ -137,6 +139,9 @@ export const CSVModal: React.FC<CSVModalProps> = ({
             Exportar CSV ({currentAppointments.length})
           </button>
         </div>
+
+        {/* Scrollable Body */}
+        <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-4 space-y-4">
 
         {error && (
           <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-xs text-rose-700 dark:text-rose-300 flex items-center gap-2">
@@ -225,21 +230,34 @@ export const CSVModal: React.FC<CSVModalProps> = ({
 
           </div>
         ) : (
-          <div className="space-y-4 py-2">
-            <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-              Export e guarde seus {currentAppointments.length} compromissos em formato .CSV compatível com Excel, Google Sheets ou backup pessoal.
-            </p>
+            <div className="space-y-4 py-2">
+              <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                Exporte e guarde seus {currentAppointments.length} compromissos em formato .CSV compatível com Excel, Google Sheets ou backup pessoal.
+              </p>
 
-            <button
-              onClick={handleExportCSV}
-              disabled={currentAppointments.length === 0}
-              className="w-full py-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-semibold shadow-md transition flex items-center justify-center gap-2 disabled:opacity-50"
-            >
-              <Download className="w-4 h-4" />
-              <span>Baixar Arquivo CSV ({currentAppointments.length} itens)</span>
-            </button>
-          </div>
-        )}
+              <button
+                type="button"
+                onClick={handleExportCSV}
+                disabled={currentAppointments.length === 0}
+                className="w-full py-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-semibold shadow-md transition flex items-center justify-center gap-2 disabled:opacity-50"
+              >
+                <Download className="w-4 h-4" />
+                <span>Baixar Arquivo CSV ({currentAppointments.length} itens)</span>
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* Sticky Footer */}
+        <div className="sticky bottom-0 z-20 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md px-4 sm:px-6 py-3 border-t border-slate-100 dark:border-slate-800 flex justify-end shrink-0">
+          <button
+            type="button"
+            onClick={onClose}
+            className="px-4 py-2 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 rounded-xl text-xs font-semibold hover:bg-slate-200 dark:hover:bg-slate-700 transition"
+          >
+            Fechar
+          </button>
+        </div>
 
       </div>
     </div>

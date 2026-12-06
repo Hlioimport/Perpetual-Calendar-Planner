@@ -1,4 +1,4 @@
-name: Build Android APK (PWA Builder)
+name: Build Native Alarm APK (Capacitor Android)
 
 on:
   push:
@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 jobs:
-  build-apk:
+  build-capacitor-apk:
     runs-on: ubuntu-latest
 
     steps:
@@ -18,21 +18,129 @@ jobs:
         with:
           node-version: 20
 
-      - name: Install Node Dependencies
-        run: npm ci || npm install
-
-      - name: Build Web Application
-        run: npm run build
-
-      - name: Generate PWA Android Package
-        uses: pwa-builder/pwabuilder-action@v1
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
         with:
-          manifest-url: "https://ais-pre-2h6loavgap6d7zhxvavqre-706032402143.us-east1.run.app/manifest.json"
-          app-url: "https://ais-pre-2h6loavgap6d7zhxvavqre-706032402143.us-east1.run.app"
-          output-dir: "android-build"
+          distribution: 'temurin'
+          java-version: '17'
 
-      - name: Upload APK Artifact
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Dependencies & Build Web/Offline Bundle
+        run: |
+          npm ci || npm install
+          npm run build
+
+      - name: Prepare Capacitor www/ Offline Assets & Native Android Project
+        run: |
+          mkdir -p www
+          if [ -f dist/index-standalone.html ]; then
+            cp dist/index-standalone.html www/index.html
+          elif [ -f public/index-standalone.html ]; then
+            cp public/index-standalone.html www/index.html
+          else
+            cp -r dist/* www/
+          fi
+          npm install --no-save @capacitor/core@^6.0.0 @capacitor/cli@^6.0.0 @capacitor/android@^6.0.0
+          npx cap add android
+          npx cap sync android
+
+      - name: Inject Kotlin Native Alarm Modules, Audio Asset & Manifest Entries
+        run: |
+          mkdir -p android/app/src/main/java/com/agendahp/app
+          mkdir -p android/app/src/main/res/raw
+          cp android-native-widget/src/com/agendahp/app/AlarmStorage.kt android/app/src/main/java/com/agendahp/app/
+          cp android-native-widget/src/com/agendahp/app/AlarmScheduler.kt android/app/src/main/java/com/agendahp/app/
+          cp android-native-widget/src/com/agendahp/app/AlarmPlaybackService.kt android/app/src/main/java/com/agendahp/app/
+          cp android-native-widget/src/com/agendahp/app/AlarmReceiver.kt android/app/src/main/java/com/agendahp/app/
+          cp android-native-widget/src/com/agendahp/app/AlarmBootReceiver.kt android/app/src/main/java/com/agendahp/app/
+          cp android-native-widget/src/com/agendahp/app/AgendaAlarmPlugin.kt android/app/src/main/java/com/agendahp/app/
+          cp android-native-widget/src/com/agendahp/app/AndroidAlarmBridge.kt android/app/src/main/java/com/agendahp/app/
+          cp android-native-widget/src/com/agendahp/app/MainActivity.kt android/app/src/main/java/com/agendahp/app/
+          cp android-native-widget/res/raw/alarm.wav android/app/src/main/res/raw/alarm.wav
+
+          python3 - << 'PY'
+          from pathlib import Path
+          manifest_path = Path("android/app/src/main/AndroidManifest.xml")
+          xml = manifest_path.read_text(encoding="utf-8")
+
+          perms = [
+              "android.permission.VIBRATE",
+              "android.permission.WAKE_LOCK",
+              "android.permission.RECEIVE_BOOT_COMPLETED",
+              "android.permission.POST_NOTIFICATIONS",
+              "android.permission.SCHEDULE_EXACT_ALARM",
+              "android.permission.USE_EXACT_ALARM",
+              "android.permission.USE_FULL_SCREEN_INTENT",
+              "android.permission.FOREGROUND_SERVICE",
+              "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK",
+              "android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS",
+              "com.android.alarm.permission.SET_ALARM",
+          ]
+          perm_lines = "\n    ".join(
+              f'<uses-permission android:name="{p}" />'
+              for p in perms
+              if p not in xml
+          )
+          if perm_lines:
+              xml = xml.replace("<application", f"    {perm_lines}\n\n    <application", 1)
+
+          service_block = """
+        <service
+            android:name=".AlarmPlaybackService"
+            android:enabled="true"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
+
+        <receiver
+            android:name=".AlarmReceiver"
+            android:enabled="true"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.agendahp.app.ACTION_TRIGGER_ALARM" />
+            </intent-filter>
+        </receiver>
+
+        <receiver
+            android:name=".AlarmBootReceiver"
+            android:enabled="true"
+            android:exported="false"
+            android:directBootAware="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+        </receiver>
+          """
+          if "AlarmPlaybackService" not in xml:
+              xml = xml.replace("</application>", f"{service_block}\n    </application>", 1)
+
+          manifest_path.write_text(xml, encoding="utf-8")
+
+          # Ensure Kotlin Gradle plugin is enabled in android/app/build.gradle if needed
+          app_gradle = Path("android/app/build.gradle")
+          gradle_txt = app_gradle.read_text(encoding="utf-8")
+          if "kotlin-android" not in gradle_txt and "org.jetbrains.kotlin.android" not in gradle_txt:
+              gradle_txt = gradle_txt.replace("apply plugin: 'com.android.application'", "apply plugin: 'com.android.application'\napply plugin: 'kotlin-android'", 1)
+          app_gradle.write_text(gradle_txt, encoding="utf-8")
+
+          root_gradle = Path("android/build.gradle")
+          root_txt = root_gradle.read_text(encoding="utf-8")
+          if "kotlin-gradle-plugin" not in root_txt:
+              root_txt = root_txt.replace("dependencies {", "dependencies {\n        classpath 'org.jetbrains.kotlin:kotlin-gradle-plugin:1.9.24'", 1)
+          root_gradle.write_text(root_txt, encoding="utf-8")
+          PY
+
+      - name: Build Debug APK via Gradle
+        working-directory: android
+        run: ./gradlew assembleDebug
+
+      - name: Upload Native Alarm APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Agenda-Perpetua-Android-APK
-          path: android-build/**/*.apk
+          name: Agenda-HP-Despertador-Nativo-APK
+          path: android/app/build/outputs/apk/debug/app-debug.apk

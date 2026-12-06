@@ -1,0 +1,12 @@
+{
+  "appId": "com.agendahp.app",
+  "appName": "Agenda HP",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https",
+    "cleartext": false
+  },
+  "android": {
+    "allowMixedContent": true
+  }
+}

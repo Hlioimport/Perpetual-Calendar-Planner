@@ -1,0 +1,460 @@
+Diagnóstico técnico — Agenda HP: alarmes sonoros no Android
+O problema principal não está necessariamente no horário programado nem no registro do Service Worker. Está na arquitetura utilizada para produzir o som do alarme quando o aplicativo não está em execução ativa.
+
+Pelo trecho fornecido de src/main.tsx, já consigo identificar uma limitação importante: o Service Worker é registrado para a versão Web, mas isso não cria um mecanismo nativo de despertador no Android.
+
+Minha recomendação é separar definitivamente duas funções:
+1. Notificação: avisar o Android de que chegou o horário do compromisso.
+2. Alarme sonoro: executar um mecanismo nativo Android, independente da WebView, do JavaScript e da conexão com a internet.
+Essa separação é essencial para alcançar o comportamento de um despertador convencional.
+1. Por que o som não toca sozinho?
+Existem quatro causas técnicas principais.
+A. O JavaScript é suspenso em segundo plano
+Quando o aplicativo fica minimizado, a tela apaga ou o Android encerra o processo:
+- setTimeout() e setInterval() deixam de ser confiáveis.
+- A execução da WebView pode ser suspensa.
+- Audio() e HTMLAudioElement.play() não garantem reprodução.
+- Web Audio API não garante funcionamento contínuo em segundo plano.
+- Eventos e rotinas da página podem ser adiados até o aplicativo voltar ao primeiro plano.
+Isso explica por que o som começa quando você abre novamente o Agenda HP: o JavaScript volta a executar.
+B. O Service Worker não é um despertador
+O Service Worker pode receber eventos de Push e apresentar notificações, mas não é um serviço permanente.
+
+Ele:
+- Não mantém execução contínua.
+- Não garante temporizadores para horários futuros.
+- Não pode manter um MediaPlayer Android funcionando.
+- Não substitui AlarmManager.
+Portanto, registrar /sw.js corretamente não resolve o problema do despertador.
+C. Notificação não significa reprodução de alarme
+O plugin LocalNotifications do Capacitor consegue agendar notificações nativas.
+
+Entretanto, uma notificação visual não equivale a um alarme com reprodução sonora contínua.
+
+É necessário configurar corretamente o canal de notificação, o som, a prioridade, as permissões e as restrições do Android. Mesmo assim, a reprodução de um som de notificação não oferece todas as características de um despertador.
+D. Xiaomi e Samsung possuem restrições adicionais
+HyperOS/MIUI e One UI podem aplicar:
+- Restrições de inicialização em segundo plano.
+- Economia de bateria.
+- Restrições de execução automática.
+- Gerenciamento agressivo de processos.
+- Restrições de notificações e alarmes.
+Por isso, uma implementação que funciona em um Android pode falhar em outro.
+
+2. Qual é a solução técnica definitiva?
+Para a versão Android, recomendo uma arquitetura híbrida: HTML/JavaScript para a interface e Kotlin para o mecanismo de despertador.
+Arquitetura recomendada
+Agenda HP — HTML / JavaScript
+
+Cadastro, calendário, compromissos, status e armazenamento local
+
+Bridge nativa Capacitor / Android
+
+Kotlin — AndroidAlarmBridge
+- Recebe cadastro, alteração e cancelamento.
+- Agenda os horários no AlarmManager.
+- Mantém os dados necessários localmente.
+
+
+AlarmManager + BroadcastReceiver
+Execução independente da WebView
+- Dispara no horário programado.
+- Funciona sem internet.
+- Pode despertar o mecanismo mesmo com o processo do app encerrado, observadas as restrições do Android.
+
+
+ForegroundService + MediaPlayer
+- Reproduz o arquivo de áudio local.
+- Utiliza AudioAttributes.USAGE_ALARM.
+- Mantém a reprodução enquanto o alarme estiver ativo.
+- Permite interromper o som ao concluir ou cancelar.
+
+
+Essa arquitetura é a que eu escolheria para o requisito de despertador real.
+2.1. AlarmManager: o componente mais importante
+O Android oferece três mecanismos relevantes:
+Método	Comportamento
+setExact()	Horário preciso, sujeito às condições de economia de energia
+setExactAndAllowWhileIdle()	Permite disparo durante Doze
+setAlarmClock()	Alarme de despertador, com tratamento prioritário do sistema
+
+Para o Agenda HP, minha recomendação é avaliar prioritariamente:
+
+AlarmManager.setAlarmClock()
+
+Ele é especificamente destinado a alarmes que precisam acontecer em um horário definido pelo usuário.
+
+O Android documenta que esse tipo de alarme recebe tratamento especial, inclusive em modos de economia de energia. 
+Android Developers+1
+
+
+Permissões importantes:
+<uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
+<uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+
+<uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+
+<uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+
+
+Atenção: SCHEDULE_EXACT_ALARM exige autorização especial do usuário em determinadas versões do Android. Para um aplicativo cuja função principal seja efetivamente um despertador, USE_EXACT_ALARM pode ser uma alternativa, desde que o aplicativo se enquadre nas regras de distribuição do Google Play. 
+Android Developers+2
+
+
+O aplicativo precisa verificar a autorização antes de agendar e informar claramente quando ela estiver ausente.
+2.2. ForegroundService + MediaPlayer
+O AlarmReceiver deve receber o evento do AlarmManager e iniciar o serviço responsável pelo som.
+
+O serviço deve:
+- Exibir uma notificação persistente de alarme ativo.
+- Reproduzir o áudio sem depender do HTML.
+- Continuar tocando com a tela desligada.
+- Oferecer ações para parar e adiar o alarme.
+- Manter o estado de reprodução até o usuário interromper ou concluir o compromisso.
+Para o áudio, utilizar:
+val attributes = AudioAttributes.Builder()
+    .setUsage(AudioAttributes.USAGE_ALARM)
+    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+    .build()
+
+
+E configurar o MediaPlayer com esses atributos.
+
+O áudio deve ser incluído no APK:
+app/src/main/res/raw/alarm.mp3
+
+
+O arquivo também pode ser WAV ou outro formato suportado pelo Android.
+
+A vantagem é que o arquivo estará disponível sem internet, sem Firebase e sem depender do carregamento da URL.
+
+Atenção: no Android 14 ou superior, o serviço precisa declarar seu tipo mediaPlayback e a respectiva permissão. Também é necessário respeitar as regras de inicialização de serviços em segundo plano. O disparo originado de um alarme exato possui tratamento específico nessas restrições. 
+Android Developers+2
+
+2.3. O que fazer com os arquivos Kotlin existentes?
+Você já mencionou que possui:
+/android-native-widget/
+    AndroidAlarmBridge.kt
+    AlarmReceiver.kt
+    MainActivity.kt
+
+
+Eu não começaria criando outro mecanismo do zero.
+
+A primeira opção seria evoluir esses três arquivos e acrescentar:
+/android-native-widget/
+    AndroidAlarmBridge.kt
+    AlarmReceiver.kt
+    AlarmPlaybackService.kt
+    AlarmBootReceiver.kt
+    MainActivity.kt
+
+
+Responsabilidade de cada arquivo:
+Arquivo	Responsabilidade
+AndroidAlarmBridge.kt	Comunicação JavaScript/Kotlin e agendamento
+AlarmReceiver.kt	Receber o horário disparado
+AlarmPlaybackService.kt	Tocar e controlar o despertador
+AlarmBootReceiver.kt	Reagendar alarmes após reinicialização
+MainActivity.kt	Registrar a integração nativa
+
+Também será necessário tratar alterações de horário/data do sistema, fuso horário, atualização do aplicativo e revogação das permissões.
+
+3. Como garantir que o som seja realmente de despertador?
+Existe uma diferença importante entre tocar um som de notificação e tocar um despertador.
+
+Minha recomendação:
+Recurso	Implementação
+Som	MediaPlayer nativo
+Categoria de áudio	USAGE_ALARM
+Arquivo	res/raw/alarm.mp3
+Reprodução	Foreground Service
+Agendamento	AlarmManager
+Precisão	setAlarmClock()
+Controle	Botões parar/adiar
+Persistência	Banco local ou armazenamento nativo
+Internet	Não necessária
+
+Sobre o volume: USAGE_ALARM direciona o áudio para a categoria de alarme do Android, mas não força o volume máximo. O volume da categoria, o modo silencioso, as políticas do fabricante e o roteamento Bluetooth continuam sendo relevantes.
+
+Não recomendo alterar o volume do aparelho automaticamente sem autorização explícita do usuário.
+
+Sobre fones Bluetooth: o Android pode direcionar o áudio para o dispositivo Bluetooth conectado. Não existe garantia universal de que o som será reproduzido simultaneamente no alto-falante e no fone. Isso precisa ser tratado e testado separadamente.
+
+4. O que acontece com Capacitor e LocalNotifications?
+Você pode continuar utilizando o plugin:
+
+@capacitor/local-notifications
+
+Mas ele deve ser complementar ao mecanismo Kotlin, e não o responsável exclusivo pelo despertador.
+
+A documentação oficial do Capacitor confirma alguns pontos importantes:
+- No Android 12+, notificações agendadas podem não ser exatas sem a permissão apropriada.
+- allowWhileIdle permite agendamento durante Doze, com limitações de frequência.
+- O parâmetro sound configura o som do canal de notificação.
+- No Android 8+, o som do canal tem particularidades: depois de criado, não pode simplesmente ser alterado pela configuração do aplicativo.
+- O plugin disponibiliza verificações da autorização para alarmes exatos. 
+  Capacitor Documentation+1
+Portanto, sugiro esta divisão:
+Componente	Função
+Capacitor LocalNotifications	Notificação visual
+AlarmManager Kotlin	Disparo no horário
+AlarmReceiver	Recepção do evento
+ForegroundService	Reprodução contínua
+MediaPlayer	Som do despertador
+HTML/JavaScript	Interface e gerenciamento dos compromissos
+
+Não é necessário abandonar o Capacitor.
+
+O ideal é criar um plugin nativo próprio, por exemplo:
+
+AgendaAlarmPlugin
+
+Com métodos JavaScript semelhantes a:
+AgendaAlarm.schedule({
+  id: 123,
+  title: "Compromisso",
+  datetime: "2026-12-07T08:00:00",
+  status: "pending"
+});
+
+AgendaAlarm.cancel({
+  id: 123
+});
+
+AgendaAlarm.stop({
+  id: 123
+});
+
+AgendaAlarm.rescheduleAll({
+  alarms: []
+});
+
+
+Esses nomes são uma proposta de interface, não métodos já existentes no Capacitor.
+
+O importante é que o plugin receba os dados e faça o agendamento nativo, sem depender de temporizadores JavaScript.
+5. Como preservar o funcionamento via URL, APK e offline?
+Aqui existe uma limitação que precisa ficar muito clara.
+APK com integração Kotlin
+Recomendado
+
+HTML local ou URL dentro de um aplicativo que realmente permita incorporar o código nativo e as permissões Android.
+- Alarmes exatos nativos.
+- Reprodução independente da WebView.
+- Funcionamento offline.
+- Som local no APK.
+  
+  PWA / navegador via link
+  Limitado
+  
+  HTML, JavaScript e Service Worker, sem integração nativa.
+- Notificações e recursos offline.
+- Push, quando há conectividade e infraestrutura apropriada.
+- Som sujeito às políticas do navegador e do sistema.
+- Não garante despertador sonoro contínuo com o aplicativo fechado e a tela apagada.
+  
+  APK gerado apenas com HTML ou URL
+  Depende do construtor
+  
+  Um WebView empacotado não se transforma automaticamente em aplicativo nativo com capacidade de despertador.
+- Se permitir adicionar plugin Kotlin, pode alcançar a solução recomendada.
+- Se apenas encapsular HTML/URL, não pode garantir esse comportamento.
+
+Minha recomendação para o PWA
+Mantenha o PWA com:
+- IndexedDB para os compromissos e alarmes.
+- Service Worker para cache e funcionamento offline.
+- Firebase opcional para sincronização.
+- Notifications API para notificações.
+- Push API para avisos remotos quando online.
+Mas não prometa ao usuário que o PWA puro funcionará como despertador nativo com reprodução contínua, em horário exato, quando estiver fechado.
+
+O Service Worker não possui as capacidades de um serviço de áudio Android. 
+MDN+1
+
+Minha recomendação para o APK
+O APK deve conter:
+AgendaHP/
+├── HTML/
+│   └── index-standalone.html
+├── Android/
+│   ├── AndroidAlarmBridge.kt
+│   ├── AlarmReceiver.kt
+│   ├── AlarmPlaybackService.kt
+│   ├── AlarmBootReceiver.kt
+│   └── MainActivity.kt
+└── Resources/
+    └── res/raw/alarm.mp3
+
+
+O HTML pode ser carregado localmente ou por URL.
+
+Em ambos os casos, a comunicação com o Android nativo precisa existir e estar configurada.
+
+Importante: se o AppMint não permitir adicionar código Kotlin, alterar o Manifest e incluir recursos res/raw, será necessário gerar o APK por um projeto Capacitor/Android Studio ou por um construtor que ofereça essas capacidades.
+
+6. Como tratar os estados Roxo e Amarelo?
+No Agenda HP, a regra de negócio deve ficar centralizada.
+Status	Alarme
+pending (Roxo)	Agendar e tocar
+in_progress (Amarelo)	Agendar e tocar
+completed	Cancelar
+Excluído	Cancelar
+
+O fluxo ideal:
+#chatgpt-mermaid-_r_rj_{font-family:-apple-system-body,ui-sans-serif,-apple-system,system-ui,"Segoe UI",Helvetica,"Apple Color Emoji",Arial,sans-serif,"Segoe UI Emoji","Segoe UI Symbol";font-size:16px;fill:rgb(237, 237, 237);}@keyframes edge-animation-frame{from{stroke-dashoffset:0;}}@keyframes dash{to{stroke-dashoffset:0;}}#chatgpt-mermaid-_r_rj_ .edge-animation-slow{stroke-dasharray:9,5!important;stroke-dashoffset:900;animation:dash 50s linear infinite;stroke-linecap:round;}#chatgpt-mermaid-_r_rj_ .edge-animation-fast{stroke-dasharray:9,5!important;stroke-dashoffset:900;animation:dash 20s linear infinite;stroke-linecap:round;}#chatgpt-mermaid-_r_rj_ .error-icon{fill:rgb(48, 48, 48);}#chatgpt-mermaid-_r_rj_ .error-text{fill:rgb(237, 237, 237);stroke:rgb(237, 237, 237);}#chatgpt-mermaid-_r_rj_ .edge-thickness-normal{stroke-width:1px;}#chatgpt-mermaid-_r_rj_ .edge-thickness-thick{stroke-width:3.5px;}#chatgpt-mermaid-_r_rj_ .edge-pattern-solid{stroke-dasharray:0;}#chatgpt-mermaid-_r_rj_ .edge-thickness-invisible{stroke-width:0;fill:none;}#chatgpt-mermaid-_r_rj_ .edge-pattern-dashed{stroke-dasharray:3;}#chatgpt-mermaid-_r_rj_ .edge-pattern-dotted{stroke-dasharray:2;}#chatgpt-mermaid-_r_rj_ .marker{fill:rgb(175, 175, 175);stroke:rgb(175, 175, 175);}#chatgpt-mermaid-_r_rj_ .marker.cross{stroke:rgb(175, 175, 175);}#chatgpt-mermaid-_r_rj_ svg{font-family:-apple-system-body,ui-sans-serif,-apple-system,system-ui,"Segoe UI",Helvetica,"Apple Color Emoji",Arial,sans-serif,"Segoe UI Emoji","Segoe UI Symbol";font-size:16px;}#chatgpt-mermaid-_r_rj_ p{margin:0;}#chatgpt-mermaid-_r_rj_ .label{font-family:-apple-system-body,ui-sans-serif,-apple-system,system-ui,"Segoe UI",Helvetica,"Apple Color Emoji",Arial,sans-serif,"Segoe UI Emoji","Segoe UI Symbol";color:rgb(237, 237, 237);}#chatgpt-mermaid-_r_rj_ .cluster-label text{fill:rgb(237, 237, 237);}#chatgpt-mermaid-_r_rj_ .cluster-label span{color:rgb(237, 237, 237);}#chatgpt-mermaid-_r_rj_ .cluster-label span p{background-color:transparent;}#chatgpt-mermaid-_r_rj_ .label text,#chatgpt-mermaid-_r_rj_ span{fill:rgb(237, 237, 237);color:rgb(237, 237, 237);}#chatgpt-mermaid-_r_rj_ .node rect,#chatgpt-mermaid-_r_rj_ .node circle,#chatgpt-mermaid-_r_rj_ .node ellipse,#chatgpt-mermaid-_r_rj_ .node polygon,#chatgpt-mermaid-_r_rj_ .node path{fill:rgb(9, 23, 44);stroke:rgb(31, 78, 148);stroke-width:1px;}#chatgpt-mermaid-_r_rj_ .rough-node .label text,#chatgpt-mermaid-_r_rj_ .node .label text,#chatgpt-mermaid-_r_rj_ .image-shape .label,#chatgpt-mermaid-_r_rj_ .icon-shape .label{text-anchor:middle;}#chatgpt-mermaid-_r_rj_ .node .katex path{fill:#000;stroke:#000;stroke-width:1px;}#chatgpt-mermaid-_r_rj_ .rough-node .label,#chatgpt-mermaid-_r_rj_ .node .label,#chatgpt-mermaid-_r_rj_ .image-shape .label,#chatgpt-mermaid-_r_rj_ .icon-shape .label{text-align:center;}#chatgpt-mermaid-_r_rj_ .node.clickable{cursor:pointer;}#chatgpt-mermaid-_r_rj_ .root .anchor path{fill:rgb(175, 175, 175)!important;stroke-width:0;stroke:rgb(175, 175, 175);}#chatgpt-mermaid-_r_rj_ .arrowheadPath{fill:rgb(175, 175, 175);}#chatgpt-mermaid-_r_rj_ .edgePath .path{stroke:rgb(175, 175, 175);stroke-width:1px;}#chatgpt-mermaid-_r_rj_ .flowchart-link{stroke:rgb(175, 175, 175);fill:none;}#chatgpt-mermaid-_r_rj_ .edgeLabel{background-color:rgb(0, 0, 0);text-align:center;}#chatgpt-mermaid-_r_rj_ .edgeLabel p{background-color:rgb(0, 0, 0);}#chatgpt-mermaid-_r_rj_ .edgeLabel rect{opacity:0.5;background-color:rgb(0, 0, 0);fill:rgb(0, 0, 0);}#chatgpt-mermaid-_r_rj_ .labelBkg{background-color:rgba(0, 0, 0, 0.5);}#chatgpt-mermaid-_r_rj_ .cluster rect{fill:rgb(48, 48, 48);stroke:rgba(255, 255, 255, 0.15);stroke-width:1px;}#chatgpt-mermaid-_r_rj_ .cluster text{fill:rgb(237, 237, 237);}#chatgpt-mermaid-_r_rj_ .cluster span{color:rgb(237, 237, 237);}#chatgpt-mermaid-_r_rj_ div.mermaidTooltip{position:absolute;text-align:center;max-width:200px;padding:2px;font-family:-apple-system-body,ui-sans-serif,-apple-system,system-ui,"Segoe UI",Helvetica,"Apple Color Emoji",Arial,sans-serif,"Segoe UI Emoji","Segoe UI Symbol";font-size:12px;background:rgb(48, 48, 48);border:1px solid rgba(255, 255, 255, 0.15);border-radius:2px;pointer-events:none;z-index:100;}#chatgpt-mermaid-_r_rj_ .flowchartTitleText{text-anchor:middle;font-size:18px;fill:rgb(237, 237, 237);}#chatgpt-mermaid-_r_rj_ rect.text{fill:none;stroke-width:0;}#chatgpt-mermaid-_r_rj_ .icon-shape,#chatgpt-mermaid-_r_rj_ .image-shape{background-color:rgb(0, 0, 0);text-align:center;}#chatgpt-mermaid-_r_rj_ .icon-shape p,#chatgpt-mermaid-_r_rj_ .image-shape p{background-color:rgb(0, 0, 0);padding:2px;}#chatgpt-mermaid-_r_rj_ .icon-shape .label rect,#chatgpt-mermaid-_r_rj_ .image-shape .label rect{opacity:0.5;background-color:rgb(0, 0, 0);fill:rgb(0, 0, 0);}#chatgpt-mermaid-_r_rj_ .label-icon{display:inline-block;height:1em;overflow:visible;vertical-align:-0.125em;}#chatgpt-mermaid-_r_rj_ .node .label-icon path{fill:currentColor;stroke:revert;stroke-width:revert;}#chatgpt-mermaid-_r_rj_ .node .neo-node{stroke:rgb(31, 78, 148);}#chatgpt-mermaid-_r_rj_ [data-look="neo"].node rect,#chatgpt-mermaid-_r_rj_ [data-look="neo"].cluster rect,#chatgpt-mermaid-_r_rj_ [data-look="neo"].node polygon{stroke:url(#chatgpt-mermaid-_r_rj_-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#chatgpt-mermaid-_r_rj_ [data-look="neo"].swimlane.cluster rect{filter:none;}#chatgpt-mermaid-_r_rj_ [data-look="neo"].node path{stroke:url(#chatgpt-mermaid-_r_rj_-gradient);stroke-width:1px;}#chatgpt-mermaid-_r_rj_ [data-look="neo"].node .outer-path{filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#chatgpt-mermaid-_r_rj_ [data-look="neo"].node .neo-line path{stroke:rgb(31, 78, 148);filter:none;}#chatgpt-mermaid-_r_rj_ [data-look="neo"].node circle{stroke:url(#chatgpt-mermaid-_r_rj_-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#chatgpt-mermaid-_r_rj_ [data-look="neo"].node circle .state-start{fill:#000000;}#chatgpt-mermaid-_r_rj_ [data-look="neo"].icon-shape .icon{fill:url(#chatgpt-mermaid-_r_rj_-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#chatgpt-mermaid-_r_rj_ [data-look="neo"].icon-shape .icon-neo path{stroke:url(#chatgpt-mermaid-_r_rj_-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#chatgpt-mermaid-_r_rj_ .node text{font-size:14px;font-weight:600;letter-spacing:normal;fill:rgb(153, 206, 255);}#chatgpt-mermaid-_r_rj_ .edgeLabels text{font-size:13px;font-weight:600;letter-spacing:-0.08px;fill:rgb(153, 206, 255);}#chatgpt-mermaid-_r_rj_ .node tspan[font-weight="normal"],#chatgpt-mermaid-_r_rj_ .edgeLabels tspan[font-weight="normal"]{font-weight:600;}#chatgpt-mermaid-_r_rj_ .edgeLabel .label rect{opacity:1;rx:13px;ry:13px;fill:rgb(0, 14, 26);stroke:rgb(26, 62, 95);stroke-width:1px;}#chatgpt-mermaid-_r_rj_ .node rect,#chatgpt-mermaid-_r_rj_ .node circle,#chatgpt-mermaid-_r_rj_ .node ellipse,#chatgpt-mermaid-_r_rj_ .node polygon,#chatgpt-mermaid-_r_rj_ .node path{fill:rgb(0, 40, 77);stroke:rgba(255, 255, 255, 0.1);stroke-width:1px;}#chatgpt-mermaid-_r_rj_ .node rect{rx:16px;ry:16px;}#chatgpt-mermaid-_r_rj_ .mermaid-decision .label-container{fill:rgb(0, 14, 26);stroke:rgb(26, 62, 95);stroke-dasharray:2,2;}#chatgpt-mermaid-_r_rj_ .edgePaths .flowchart-link{stroke:rgb(175, 175, 175);stroke-width:1px;stroke-linecap:round;stroke-linejoin:round;}#chatgpt-mermaid-_r_rj_ .marker{fill:rgb(175, 175, 175);stroke:rgb(175, 175, 175);}#chatgpt-mermaid-_r_rj_ :root{--mermaid-font-family:-apple-system-body,ui-sans-serif,-apple-system,system-ui,"Segoe UI",Helvetica,"Apple Color Emoji",Arial,sans-serif,"Segoe UI Emoji","Segoe UI Symbol";}Criar ou alterar compromissoStatus permite alarme?Persistir dados localmenteCancelar alarme nativoAgendar AlarmManagerChega o horárioAlarmReceiverForegroundServiceMediaPlayer: USAGE_ALARMUsuário concluiu ou parou?Interromper reproduçãoCancelar ou atualizaragendamentopending / in_progresscompletedNãoSim
+
+
+
+
+
+Há outro requisito que considero indispensável: quando o usuário alterar a data ou horário de um compromisso, o aplicativo deve cancelar o agendamento anterior e criar o novo.
+
+Não pode haver alarmes duplicados.
+
+O identificador do compromisso deve ser utilizado como identificador estável do alarme.
+Persistência e recuperação
+Não dependa exclusivamente do localStorage da WebView.
+
+O módulo nativo precisa ter acesso a uma representação persistente dos alarmes necessários para reagendamento.
+
+Eu adotaria:
+1. IndexedDB como armazenamento principal da aplicação.
+2. Banco local Android (Room ou SQLite) para a agenda de alarmes nativos.
+3. Sincronização dos registros entre os dois ambientes.
+4. Firebase apenas como sincronização opcional.
+Após reiniciar o celular, o AlarmBootReceiver deve recuperar os alarmes ativos e reagendá-los.
+
+Também deve haver recuperação após atualização do aplicativo e tratamento de alterações de fuso horário.
+
+7. Atenção especial: Xiaomi HyperOS e Samsung One UI
+Mesmo com a implementação Kotlin correta, recomendo criar uma tela de diagnóstico de permissões no Agenda HP.
+
+Ela deve verificar:
+- Notificações autorizadas.
+- Permissão de alarmes exatos.
+- Serviço de alarme disponível.
+- Alarmes registrados.
+- Último disparo recebido.
+- Serviço de reprodução ativo.
+- Estado de economia de bateria.
+- Situação da inicialização automática, quando o fabricante disponibilizar essa configuração.
+Também recomendo orientar o usuário a configurar:
+
+Xiaomi:
+- Permitir inicialização automática, se disponível.
+- Permitir notificações.
+- Retirar o aplicativo das restrições de economia de bateria.
+- Verificar as permissões de alarmes e lembretes.
+Samsung:
+- Permitir notificações.
+- Verificar a permissão de alarmes exatos.
+- Evitar colocar o aplicativo em suspensão profunda.
+- Verificar as restrições de bateria.
+Nenhuma solução pode prometer funcionamento absoluto se o usuário forçar a parada do aplicativo, desabilitar permissões ou se o fabricante impedir a execução. Também é importante testar o comportamento após reinicialização e em modos de economia de energia.
+8. O que eu mudaria no seu src/main.tsx?
+O trecho atual pode permanecer praticamente como está.
+const isStandaloneOrFile =
+  typeof window !== 'undefined' &&
+  ((window as any).__AGENDA_HP_STANDALONE__ === true ||
+    window.location.protocol === 'file:');
+
+if (
+  !isStandaloneOrFile &&
+  typeof window !== 'undefined' &&
+  'serviceWorker' in navigator
+) {
+  const registerSW = () => {
+    navigator.serviceWorker
+      .register('/sw.js', { scope: '/' })
+      .then((reg) => {
+        reg.update().catch(() => {});
+      })
+      .catch((err) => {
+        console.warn('[SW Register]', err);
+      });
+  };
+
+  if (
+    document.readyState === 'complete' ||
+    document.readyState === 'interactive'
+  ) {
+    registerSW();
+  } else {
+    window.addEventListener('load', registerSW);
+  }
+}
+
+
+Mas acrescentaria uma camada de inicialização do mecanismo nativo.
+
+Conceitualmente:
+async function initializeAgendaAlarm() {
+  if (!window.Capacitor?.isNativePlatform?.()) {
+    return;
+  }
+
+  // 1. Verificar disponibilidade do plugin nativo.
+  // 2. Verificar permissões de alarmes exatos.
+  // 3. Solicitar permissões necessárias.
+  // 4. Recuperar alarmes persistidos.
+  // 5. Reconciliar alarmes com os compromissos locais.
+  // 6. Reagendar os alarmes pendentes e em andamento.
+}
+
+
+Essa função é ilustrativa: precisará ser adaptada à versão do Capacitor e ao plugin efetivamente implementado.
+
+Não colocaria a reprodução do despertador dentro do src/main.tsx. O JavaScript deve apenas comunicar as operações ao Android.
+
+9. Minha decisão técnica para o projeto
+Arquitetura escolhida
+Capacitor + Kotlin + AlarmManager
+É a solução mais adequada para atender ao requisito de despertador autônomo no Android.
+
+Necessidade	Tecnologia
+Horário exato	AlarmManager.setAlarmClock()
+Tela apagada	AlarmManager
+App em segundo plano	AlarmManager + Receiver
+Som contínuo	ForegroundService + MediaPlayer
+Som de despertador	USAGE_ALARM
+Funcionamento offline	Áudio e dados locais
+Reinicialização	BootReceiver
+Interface	HTML/JavaScript
+Sincronização	Firebase opcional
+PWA	Notificações com limitações
+
+
+10. Antes de enviar para outra IA: preciso de mais alguns arquivos
+O trecho de src/main.tsx permite identificar a limitação arquitetural, mas não permite determinar se o código atual de agendamento contém outros problemas.
+
+Para uma revisão técnica precisa, gostaria de examinar estes arquivos:
+Arquivos para revisão
+
+Marque os que já existem e envie os respectivos conteúdos.
+[x] AndroidAlarmBridge.kt
+[x] AlarmReceiver.kt
+[x] MainActivity.kt
+[ ] AlarmPlaybackService.kt (se existir)
+[x] AndroidManifest.xml
+[x] src/sw.js ou public/sw.js
+[x] Código JavaScript/TypeScript que agenda e cancela os alarmes
+[x] package.json e capacitor.config.ts/json
+ Copiar lista selecionada
+Com esses arquivos, será possível verificar especificamente:
+1. Se o mecanismo nativo já existente pode ser corrigido ou precisa ser ampliado.
+2. Se o APK gerado pelo AppMint consegue incorporar essa implementação.
+3. Se os alarmes são realmente agendados no Android ou apenas na WebView.
+4. Se o som continua após o encerramento do processo da interface.
+5. Se a recuperação após reinicialização funciona.
+6. Se os compromissos pending e in_progress são tratados corretamente.
+7. Se o PWA possui uma alternativa realista, sem prometer capacidades que o navegador não oferece.
+Minha recomendação final: não invista mais tempo tentando resolver o problema com setInterval, Audio(), autoplay, Service Worker ou alterações isoladas no HTML. Para o despertador Android funcionar de maneira confiável, o disparo e a reprodução precisam ser nativos.
+
+Documentação técnica para orientar a implementação:
+- Android — Schedule alarms.
+- Capacitor — Local Notifications.
+- Android — Foreground Services.
+- Android — AudioAttributes.

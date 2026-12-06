@@ -55,7 +55,7 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
         <div className="absolute -top-3 -right-3 w-10 h-10 bg-indigo-400/30 rounded-full blur-md group-hover:scale-125 transition duration-500" />
         <div className="absolute -bottom-3 -left-3 w-10 h-10 bg-purple-500/25 rounded-full blur-md" />
 
-        {/* Sophisticated Perpetual Calendar Geometric Vector Icon */}
+        {/* Sophisticated Perpetual Calendar Geometric Vector Icon with HP Monogram */}
         <svg
           viewBox="0 0 32 32"
           fill="none"
@@ -73,42 +73,48 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
             width="24"
             height="21.5"
             rx="5"
-            className="fill-indigo-950/40 stroke-white/90"
-            strokeWidth="2"
+            className="fill-indigo-950/50 stroke-white/90"
+            strokeWidth="1.8"
           />
 
           {/* Header Divider line */}
-          <path d="M4 12H28" stroke="white" strokeWidth="1.5" strokeOpacity="0.4" />
+          <path d="M4 11.5H28" stroke="white" strokeWidth="1.2" strokeOpacity="0.5" />
 
           {/* Synchronized 4 Status Color Grid Nodes (Purple, Amber, Green, Rose) */}
-          {/* Top row */}
-          <circle cx="9.5" cy="16.5" r="1.6" className="fill-purple-400" />
-          <circle cx="16" cy="16.5" r="1.6" className="fill-amber-400" />
-          <circle cx="22.5" cy="16.5" r="1.6" className="fill-emerald-400" />
+          <circle cx="8" cy="14.5" r="1.3" className="fill-purple-400" />
+          <circle cx="13.3" cy="14.5" r="1.3" className="fill-amber-400" />
+          <circle cx="18.6" cy="14.5" r="1.3" className="fill-emerald-400" />
+          <circle cx="24" cy="14.5" r="1.3" className="fill-rose-400" />
 
-          {/* Bottom row perpetual pulse node */}
-          <circle cx="9.5" cy="22" r="1.6" className="fill-rose-400" />
+          {/* Stylized "HP" Monogram */}
+          {/* Letter H */}
           <path
-            d="M14.5 22H23.5"
-            stroke="#C7D2FE"
-            strokeWidth="1.8"
+            d="M8.5 18V24M14 18V24M8.5 21H14"
+            stroke="#FFFFFF"
+            strokeWidth="1.6"
             strokeLinecap="round"
-            strokeDasharray="2 2"
+            strokeLinejoin="round"
+          />
+          {/* Letter P */}
+          <path
+            d="M17.5 18V24M17.5 18H21C22.4 18 23.5 18.8 23.5 20.1C23.5 21.4 22.4 22.2 21 22.2H17.5"
+            stroke="#FFFFFF"
+            strokeWidth="1.6"
+            strokeLinecap="round"
+            strokeLinejoin="round"
           />
         </svg>
       </div>
 
       {/* Brand Typography */}
       {showText && (
-        <div className={`flex flex-col ${isVertical ? 'items-center' : 'items-start'}`}>
+        <div className={`flex flex-col ${isVertical ? 'items-center text-center' : 'items-start'} min-w-0`}>
           <div className="flex items-center gap-1.5 leading-none">
-            <h1 className={`font-black tracking-tight text-slate-900 dark:text-white ${textSizes[size]}`}>
-              Agenda{' '}
-              <span className="bg-gradient-to-r from-indigo-600 via-indigo-500 to-purple-600 dark:from-indigo-400 dark:via-indigo-300 dark:to-purple-300 bg-clip-text text-transparent">
-                Perpétua
-              </span>
+            <h1 className={`font-black tracking-tight text-slate-900 dark:text-white truncate ${textSizes[size]}`}>
+              Agenda <span className="text-indigo-600 dark:text-indigo-400">HP</span>
+              <span className="hidden sm:inline"> • Calendário Perpétuo</span>
             </h1>
-            <span className="w-1.5 h-1.5 rounded-full bg-indigo-500 dark:bg-indigo-400 shrink-0 animate-pulse" />
+            <span className="w-1.5 h-1.5 rounded-full bg-indigo-500 dark:bg-indigo-400 shrink-0 animate-pulse hidden sm:inline-block" />
           </div>
 
           {/* Optional Synchronized Status Legend Dots in Hero/Vertical View */}
@@ -134,7 +140,7 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
           )}
 
           {subtitle && (
-            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 leading-tight truncate">
+            <p className="text-[10px] sm:text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-tight truncate hidden xs:block sm:block max-w-[200px] sm:max-w-none">
               {subtitle}
             </p>
           )}

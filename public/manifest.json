@@ -1,22 +1,57 @@
 {
-  "short_name": "Agenda Perpétua",
-  "name": "Agenda Perpétua — Calendário & Agenda Protegida",
+  "id": "/",
+  "name": "Agenda HP • Calendário Perpétuo",
+  "short_name": "Agenda HP",
+  "description": "Agenda perpétua protegida, sincronizada na nuvem com suporte offline total para Android e Web.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0f172a",
+  "theme_color": "#4f46e5",
+  "lang": "pt-BR",
+  "dir": "ltr",
+  "categories": ["productivity", "utilities"],
+  "prefer_related_applications": false,
   "icons": [
     {
       "src": "/icon-192.png",
       "type": "image/png",
-      "sizes": "192x192"
+      "sizes": "192x192",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-192.png",
+      "type": "image/png",
+      "sizes": "192x192",
+      "purpose": "maskable"
     },
     {
       "src": "/icon-512.png",
       "type": "image/png",
-      "sizes": "512x512"
+      "sizes": "512x512",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-512.png",
+      "type": "image/png",
+      "sizes": "512x512",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/apple-touch-icon.png",
+      "type": "image/png",
+      "sizes": "180x180",
+      "purpose": "any"
     }
   ],
-  "start_url": "/",
-  "background_color": "#0f172a",
-  "theme_color": "#4f46e5",
-  "display": "standalone",
-  "orientation": "portrait",
-  "description": "Agenda perpétua protegida, sincronizada na nuvem com suporte offline total para Android e Web."
+  "shortcuts": [
+    {
+      "name": "Widget Mensal",
+      "short_name": "Widget",
+      "description": "Abrir visualização rápida do Widget",
+      "url": "/?mode=widget",
+      "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }]
+    }
+  ]
 }

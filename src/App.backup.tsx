@@ -1,0 +1,3 @@
+// SNAPSHOT DE BACKUP DO PROJETO - PONTO DE RESTAURAÇÃO
+export const BACKUP_POINT = '2026-08-17_v1_header_legend_sync';
+

@@ -8,6 +8,15 @@ import {
   STATUS_LEGEND
 } from '../lib/colorUtils';
 import { FileText, Plus } from 'lucide-react';
+import {
+  SavedCommemorativeEntry,
+  getCommemorativesForDate,
+  splitCommemorativeNames
+} from '../lib/commemorativeDates';
+import {
+  PerpetualHolidayConfig,
+  getHolidaysForDateWithConfig
+} from '../lib/brazilianHolidays';
 
 interface PerpetualCalendarProps {
   currentDate: Date;
@@ -15,6 +24,9 @@ interface PerpetualCalendarProps {
   onSelectDate: (dateStr: string) => void;
   appointments: Appointment[];
   onOpenNewForDate: (dateStr: string) => void;
+  currentTime?: Date;
+  commemoratives?: SavedCommemorativeEntry[];
+  perpetualHolidayConfig?: PerpetualHolidayConfig;
 }
 
 export const PerpetualCalendar: React.FC<PerpetualCalendarProps> = ({
@@ -22,7 +34,10 @@ export const PerpetualCalendar: React.FC<PerpetualCalendarProps> = ({
   selectedDateStr,
   onSelectDate,
   appointments,
-  onOpenNewForDate
+  onOpenNewForDate,
+  currentTime = new Date(),
+  commemoratives = [],
+  perpetualHolidayConfig
 }) => {
   const year = currentDate.getFullYear();
   const month = currentDate.getMonth();
@@ -78,8 +93,31 @@ export const PerpetualCalendar: React.FC<PerpetualCalendarProps> = ({
         {daysMatrix.map((cell) => {
           const isSelected = cell.dateString === normalizedSelectedDate;
           const dayAppts = appointmentsByDate[cell.dateString] || [];
-          const daySummary = getDayStatusSummary(dayAppts);
+          const daySummary = getDayStatusSummary(dayAppts, currentTime);
           const primaryStyle = daySummary.primaryStatus ? getRowColorClasses(daySummary.primaryStatus) : null;
+          const dayCommemoratives = cell.isCurrentMonth
+            ? getCommemorativesForDate(cell.dateString, commemoratives)
+            : [];
+          const dayHolidays = cell.isCurrentMonth
+            ? getHolidaysForDateWithConfig(cell.dateString, perpetualHolidayConfig)
+            : [];
+          const commNames = dayCommemoratives.flatMap((c) => splitCommemorativeNames(c));
+          const commTooltip = dayCommemoratives
+            .map(
+              (c) =>
+                `${cell.dateString}:\n${c.name}\n${
+                  c.recurrence === 'yearly' ? 'Repetição anual' : `Somente ${c.startYear}`
+                } · ${c.scope}\nFonte: ${c.source}`
+            )
+            .join('\n\n');
+          const holidayTooltip = dayHolidays
+            .map(
+              (h) =>
+                `${cell.dateString} • Feriado:\n${h.title}\n${
+                  perpetualHolidayConfig?.repeatYearly ? 'Repetição anual perpétua' : `Ano ${perpetualHolidayConfig?.referenceYear}`
+                }\n${h.description}`
+            )
+            .join('\n\n');
 
           return (
             <div
@@ -183,10 +221,32 @@ export const PerpetualCalendar: React.FC<PerpetualCalendarProps> = ({
                 </div>
               </div>
 
+              {/* Day Perpetual Holidays Label */}
+              {dayHolidays.length > 0 && (
+                <div
+                  title={holidayTooltip}
+                  className="mt-1 px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-200 border border-emerald-200/80 dark:border-emerald-800/60 text-[10px] font-extrabold leading-tight truncate"
+                >
+                  🇧🇷 {dayHolidays.map((h) => h.title).slice(0, 2).join(' · ')}
+                  {dayHolidays.length > 2 ? ` · +${dayHolidays.length - 2}` : ''}
+                </div>
+              )}
+
+              {/* Day Commemorative Dates Label (non-intrusive lilac marker from Controle de Visitas) */}
+              {commNames.length > 0 && (
+                <div
+                  title={commTooltip}
+                  className="mt-1 px-1.5 py-0.5 rounded bg-[#f0e9ff] dark:bg-purple-950/70 text-[#5d438d] dark:text-purple-200 border border-purple-200/70 dark:border-purple-800/60 text-[10px] font-extrabold leading-tight truncate"
+                >
+                  ★ {commNames.slice(0, 2).join(' · ')}
+                  {commNames.length > 2 ? ` · +${commNames.length - 2}` : ''}
+                </div>
+              )}
+
               {/* Day Appointments List Preview with Synchronized Status Colors */}
               <div className="mt-1 space-y-1 overflow-hidden flex-1">
                 {dayAppts.slice(0, 3).map((appt) => {
-                  const effectiveStatus = getEffectiveStatus(appt);
+                  const effectiveStatus = getEffectiveStatus(appt, currentTime);
                   const style = getRowColorClasses(effectiveStatus);
                   const hasNote = appt.notes && appt.notes.trim().length > 0;
 

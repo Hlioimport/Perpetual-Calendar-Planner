@@ -1,9 +1,51 @@
 import { AppointmentStatus, CategoryType, Appointment } from '../types';
 import { normalizeDateStr } from './dateUtils';
+import { getCategoryBadgeStyle as getModernCategoryBadgeStyle, getFullCategoryDisplay } from './categoryUtils';
+
+/**
+ * Returns true if an appointment's scheduled date/time is strictly in the future
+ * relative to referenceDate (comparing local calendar date and optional HH:mm time).
+ */
+export const isAppointmentScheduledInFuture = (
+  appt: { date: string; time?: string },
+  referenceDate: Date = new Date()
+): boolean => {
+  try {
+    const normDate = normalizeDateStr(appt.date);
+    const [y, m, d] = normDate.split('-').map(Number);
+    if (!y || !m || !d) return false;
+
+    const todayY = referenceDate.getFullYear();
+    const todayM = referenceDate.getMonth() + 1;
+    const todayD = referenceDate.getDate();
+
+    if (y > todayY) return true;
+    if (y < todayY) return false;
+    if (m > todayM) return true;
+    if (m < todayM) return false;
+    if (d > todayD) return true;
+    if (d < todayD) return false;
+
+    // Same calendar date: check time if provided
+    if (appt.time && appt.time.trim()) {
+      const [hours, minutes] = appt.time.split(':').map((v) => Number(v) || 0);
+      const scheduledStart = new Date(y, m - 1, d, hours, minutes, 0, 0).getTime();
+      return scheduledStart > referenceDate.getTime();
+    }
+
+    return false;
+  } catch {
+    return false;
+  }
+};
 
 /**
  * Automatically determines the effective status of an appointment based on its scheduled date and time,
- * while preserving manual overrides (completed / cancelled).
+ * while strictly preserving manual user states (Concluído = Verde, Cancelado = Vermelho).
+ * - Pendente (Roxo): automatizado para antes do horário marcado (e sempre para datas futuras).
+ * - Em Andamento (Amarelo): automatizado ao chegar no horário marcado (permanece amarelo até ser concluído/cancelado manualmente).
+ * - Concluído (Verde): acionado manualmente.
+ * - Cancelado (Vermelho): acionado manualmente.
  */
 export const getEffectiveStatus = (
   appt: {
@@ -14,29 +56,44 @@ export const getEffectiveStatus = (
   },
   referenceDate: Date = new Date()
 ): AppointmentStatus => {
-  // If explicitly marked completed or cancelled, respect user's explicit choice
+  // If explicitly marked completed, cancelled, or in_progress, respect user's state
   if (appt.status === 'completed') return 'completed';
   if (appt.status === 'cancelled') return 'cancelled';
+  if (appt.status === 'in_progress') return 'in_progress';
 
   try {
     const normDate = normalizeDateStr(appt.date);
     const [y, m, d] = normDate.split('-').map(Number);
-    if (!y || !m || !d) return appt.status || 'pending';
+    if (!y || !m || !d) return 'pending';
 
-    const [hours, minutes] = (appt.time || '00:00').split(':').map((v) => Number(v) || 0);
-    const scheduledStart = new Date(y, m - 1, d, hours, minutes, 0, 0);
-    const nowMs = referenceDate.getTime();
-    const startMs = scheduledStart.getTime();
-
-    // If future date/time -> Pendente (Roxo)
-    if (nowMs < startMs) {
+    // Any future calendar date MUST always be 'pending' (never 'in_progress')
+    if (isAppointmentScheduledInFuture({ date: normDate, time: appt.time }, referenceDate)) {
       return 'pending';
     }
 
-    // If current time has reached or passed the scheduled start time -> Em Andamento (Amarelo)
-    return 'in_progress';
+    const nowMs = referenceDate.getTime();
+
+    if (appt.time && appt.time.trim()) {
+      const [hours, minutes] = appt.time.split(':').map((v) => Number(v) || 0);
+      const scheduledStart = new Date(y, m - 1, d, hours, minutes, 0, 0);
+      const startMs = scheduledStart.getTime();
+
+      // If scheduled time has arrived or passed -> Em Andamento (Amarelo)
+      if (nowMs >= startMs) {
+        return 'in_progress';
+      }
+      // If before scheduled start -> Pendente (Roxo)
+      return 'pending';
+    } else {
+      // All-day appointment: check start of day
+      const scheduledDayStart = new Date(y, m - 1, d, 0, 0, 0, 0).getTime();
+      if (nowMs >= scheduledDayStart) {
+        return 'in_progress';
+      }
+      return 'pending';
+    }
   } catch {
-    return appt.status || 'pending';
+    return 'pending';
   }
 };
 
@@ -107,7 +164,7 @@ export const getRowColorClasses = (status: AppointmentStatus, hasNotes?: boolean
 /**
  * Returns summary of statuses present on a specific date for synchronized date indicators
  */
-export const getDayStatusSummary = (appts: Appointment[]) => {
+export const getDayStatusSummary = (appts: Appointment[], referenceDate: Date = new Date()) => {
   if (!appts || appts.length === 0) {
     return {
       statuses: [] as AppointmentStatus[],
@@ -117,7 +174,7 @@ export const getDayStatusSummary = (appts: Appointment[]) => {
     };
   }
 
-  const effectiveStatuses = appts.map((a) => getEffectiveStatus(a));
+  const effectiveStatuses = appts.map((a) => getEffectiveStatus(a, referenceDate));
   const uniqueStatuses = Array.from(new Set(effectiveStatuses));
   const hasNotes = appts.some((a) => a.notes && a.notes.trim().length > 0);
 
@@ -142,31 +199,12 @@ export const getDayStatusSummary = (appts: Appointment[]) => {
 };
 
 export const getCategoryBadgeStyle = (category: CategoryType) => {
-  switch (category) {
-    case 'trabalho':
-      return 'bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300 border-blue-200/60';
-    case 'pessoal':
-      return 'bg-violet-100 text-violet-800 dark:bg-violet-950 dark:text-violet-300 border-violet-200/60';
-    case 'reuniao':
-      return 'bg-orange-100 text-orange-800 dark:bg-orange-950 dark:text-orange-300 border-orange-200/60';
-    case 'saude':
-      return 'bg-teal-100 text-teal-800 dark:bg-teal-950 dark:text-teal-300 border-teal-200/60';
-    case 'estudos':
-      return 'bg-indigo-100 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-300 border-indigo-200/60';
-    default:
-      return 'bg-slate-100 text-slate-800 dark:bg-slate-800 dark:text-slate-300 border-slate-200/60';
-  }
+  return getModernCategoryBadgeStyle(category);
 };
 
 export const getCategoryLabel = (category: CategoryType) => {
-  switch (category) {
-    case 'trabalho': return 'Trabalho';
-    case 'pessoal': return 'Pessoal';
-    case 'reuniao': return 'Reunião';
-    case 'saude': return 'Saúde';
-    case 'estudos': return 'Estudos';
-    default: return 'Outro';
-  }
+  const display = getFullCategoryDisplay(category);
+  return `${display.emoji} ${display.subtitle}`;
 };
 
 export const STATUS_LEGEND = [

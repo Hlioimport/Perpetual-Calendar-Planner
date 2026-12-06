@@ -43,7 +43,10 @@ export const markSeedInitialized = () => {
 export const getLocalAppointments = (): Appointment[] => {
   try {
     const raw = localStorage.getItem(LOCAL_STORAGE_KEY);
-    return raw ? JSON.parse(raw) : [];
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((item) => item && typeof item === 'object' && typeof item.id === 'string');
   } catch {
     return [];
   }
@@ -53,7 +56,19 @@ export const saveLocalAppointments = (items: Appointment[]) => {
   try {
     localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(items));
   } catch (err) {
-    console.error('Error saving local appointments', err);
+    try {
+      // Se estourar a cota de 5MB do LocalStorage, salva sem os bytes pesados de áudio
+      // (o áudio completo fica 100% seguro e preservado no IndexedDB)
+      const safeItems = items.map((a) => {
+        if (a.customSoundUrl && a.customSoundUrl.length > 50000) {
+          return { ...a, customSoundUrl: undefined };
+        }
+        return a;
+      });
+      localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(safeItems));
+    } catch (e) {
+      console.warn('Could not save local appointments to localStorage:', e);
+    }
   }
 };
 
@@ -94,10 +109,12 @@ export const subscribeToAppointments = (
           if (!seenIds.has(d.id)) {
             seenIds.add(d.id);
             const docData = d.data() as Omit<Appointment, 'id'>;
+            const normDate = normalizeDateStr(docData.date);
             items.push({
               id: d.id,
               ...docData,
-              date: normalizeDateStr(docData.date)
+              status: docData.status || 'pending',
+              date: normDate
             });
           }
         });
@@ -175,7 +192,9 @@ export const addAppointment = async (
 ): Promise<string> => {
   const now = Date.now();
   const normalizedDate = normalizeDateStr(data.date);
-  const newApptData = {
+  const isOnline = typeof navigator !== 'undefined' ? navigator.onLine : true;
+  
+  const rawApptData: any = {
     ...data,
     date: normalizedDate,
     userId: userId || '',
@@ -183,12 +202,20 @@ export const addAppointment = async (
     createdAt: now,
     updatedAt: now,
     status: data.status || 'pending',
-    category: data.category || 'trabalho',
+    category: data.category || 'lembrete',
     sharedWithEmails: data.sharedWithEmails || []
   };
 
-  if (!userId) {
-    // Guest / Offline mode
+  // Strip any undefined keys so Firestore setDoc never rejects with unsupported undefined fields
+  const newApptData: any = {};
+  Object.keys(rawApptData).forEach((k) => {
+    if (rawApptData[k] !== undefined) {
+      newApptData[k] = rawApptData[k];
+    }
+  });
+
+  // If user is not logged in or is completely offline, generate local item instantly
+  if (!userId || !isOnline) {
     const local = getLocalAppointments();
     const id = 'local_offline_' + Date.now() + '_' + Math.random().toString(36).substring(2, 8);
     const item: Appointment = { id, ...newApptData };
@@ -196,13 +223,26 @@ export const addAppointment = async (
     return id;
   }
 
-  const docRef = await addDoc(collection(db, APPOINTMENTS_COLLECTION), newApptData);
-  
-  // Also add to local cache for instant offline access
+  // Pre-generate ID so UI can close immediately without awaiting network
+  const collRef = collection(db, APPOINTMENTS_COLLECTION);
+  const newDocRef = doc(collRef);
+  const docId = newDocRef.id;
+
+  // Immediately persist locally
   const local = getLocalAppointments();
-  saveLocalAppointments([...local.filter((item) => item.id !== docRef.id), { id: docRef.id, ...newApptData }]);
-  
-  return docRef.id;
+  saveLocalAppointments([...local.filter((item) => item.id !== docId), { id: docId, ...newApptData }]);
+
+  // Background Cloud Set (non-blocking for UI)
+  const cloudApptData = { ...newApptData };
+  if (cloudApptData.customSoundUrl && cloudApptData.customSoundUrl.length > 200000) {
+    delete cloudApptData.customSoundUrl;
+  }
+
+  setDoc(newDocRef, cloudApptData).catch((err) => {
+    console.warn('Background Firestore save queued for sync:', err);
+  });
+
+  return docId;
 };
 
 export const updateAppointment = async (
@@ -210,13 +250,23 @@ export const updateAppointment = async (
   userId: string,
   data: Partial<Appointment>
 ): Promise<void> => {
-  const sanitizedData: Partial<Appointment> = {
+  if (!id || id.trim() === '') return;
+
+  const rawData: any = {
     ...data,
     ...(data.date ? { date: normalizeDateStr(data.date) } : {}),
     updatedAt: Date.now()
   };
 
-  // Always update local cache immediately so it is reflected everywhere
+  // Strip any undefined keys
+  const sanitizedData: any = {};
+  Object.keys(rawData).forEach((k) => {
+    if (rawData[k] !== undefined) {
+      sanitizedData[k] = rawData[k];
+    }
+  });
+
+  // Always update local cache immediately so UI responds in 0ms
   const local = getLocalAppointments();
   const updated = local.map((item) =>
     item.id === id ? { ...item, ...sanitizedData } : item
@@ -224,20 +274,76 @@ export const updateAppointment = async (
   saveLocalAppointments(updated);
 
   if (userId && !id.startsWith('local_')) {
-    const docRef = doc(db, APPOINTMENTS_COLLECTION, id);
-    await updateDoc(docRef, sanitizedData);
+    try {
+      const cloudUpdateData = { ...sanitizedData };
+      if (cloudUpdateData.customSoundUrl && cloudUpdateData.customSoundUrl.length > 200000) {
+        delete cloudUpdateData.customSoundUrl;
+      }
+      const docRef = doc(db, APPOINTMENTS_COLLECTION, id);
+      updateDoc(docRef, cloudUpdateData).catch((err) => {
+        console.warn('Background Firestore update queued/fallback:', err);
+      });
+    } catch (err) {
+      console.warn('Background Firestore update setup error:', err);
+    }
   }
 };
 
 export const deleteAppointment = async (id: string, userId: string): Promise<void> => {
-  // ALWAYS remove from local cache immediately so it never reappears on reload
+  // ALWAYS remove from local cache immediately
   const local = getLocalAppointments();
   saveLocalAppointments(local.filter((item) => item.id !== id));
 
   if (userId && !id.startsWith('local_')) {
     const docRef = doc(db, APPOINTMENTS_COLLECTION, id);
-    await deleteDoc(docRef);
+    deleteDoc(docRef).catch((err) => {
+      console.warn('Background Firestore delete queued:', err);
+    });
   }
+};
+
+/**
+ * Re-export robust deduplication utilities
+ */
+export {
+  normalizeTitleForDeduplication,
+  normalizeTimeForDeduplication,
+  findDuplicateGroups,
+  countDuplicatesInAppointments,
+  mergeNotesTexts,
+  deduplicateAppointmentsList,
+  removeDuplicateAppointmentsEverywhere
+} from './deduplication';
+
+import {
+  deduplicateAppointmentsList,
+  removeDuplicateAppointmentsEverywhere
+} from './deduplication';
+
+/**
+ * Deduplicates a list of appointments in memory:
+ * Matches on normalized date and title with accent/punctuation tolerance.
+ * Merges notes into the kept appointment so NO notes are lost.
+ */
+export const deduplicateAppointments = (
+  list: Appointment[]
+): { uniqueList: Appointment[]; duplicatesRemoved: number } => {
+  const result = deduplicateAppointmentsList(list);
+  return {
+    uniqueList: result.uniqueList,
+    duplicatesRemoved: result.duplicatesRemoved
+  };
+};
+
+/**
+ * Cleans all duplicate appointments from localStorage and Firestore.
+ * Safely merges notes and details so no notes or times are lost.
+ */
+export const removeDuplicateAppointments = async (
+  userId?: string,
+  sourceList?: Appointment[]
+): Promise<{ uniqueList: Appointment[]; duplicatesRemoved: number; totalRemaining: number }> => {
+  return await removeDuplicateAppointmentsEverywhere(userId, sourceList);
 };
 
 // Agenda Sharing API

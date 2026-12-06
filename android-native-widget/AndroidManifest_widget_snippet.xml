@@ -1,0 +1,59 @@
+<!--
+  Manifest completo para o Despertador Nativo (Capacitor / Android Studio) + Widget Agenda HP:
+-->
+
+<!-- 1. Permissões (cole ANTES da tag <application>) -->
+<uses-permission android:name="android.permission.INTERNET" />
+<uses-permission android:name="android.permission.VIBRATE" />
+<uses-permission android:name="android.permission.WAKE_LOCK" />
+<uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+<uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+<uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+<uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+<uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+<uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+<uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+<uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
+
+<!-- 2. Service e Receivers (cole DENTRO da tag <application>) -->
+<service
+    android:name=".AlarmPlaybackService"
+    android:enabled="true"
+    android:exported="false"
+    android:foregroundServiceType="mediaPlayback" />
+
+<receiver
+    android:name=".AlarmReceiver"
+    android:enabled="true"
+    android:exported="false">
+    <intent-filter>
+        <action android:name="com.agendahp.app.ACTION_TRIGGER_ALARM" />
+    </intent-filter>
+</receiver>
+
+<receiver
+    android:name=".AlarmBootReceiver"
+    android:enabled="true"
+    android:exported="false"
+    android:directBootAware="true">
+    <intent-filter>
+        <action android:name="android.intent.action.BOOT_COMPLETED" />
+        <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
+        <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+        <action android:name="android.intent.action.TIME_SET" />
+        <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+    </intent-filter>
+</receiver>
+
+<receiver
+    android:name=".AgendaWidgetProvider"
+    android:exported="true"
+    android:label="Agenda HP">
+    <intent-filter>
+        <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+    </intent-filter>
+    <meta-data
+        android:name="android.appwidget.provider"
+        android:resource="@xml/agenda_widget_info" />
+</receiver>
