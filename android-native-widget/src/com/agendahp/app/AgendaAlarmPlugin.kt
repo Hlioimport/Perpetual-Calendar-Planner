@@ -22,10 +22,14 @@ class AgendaAlarmPlugin : Plugin() {
 
         fun emitEvent(eventName: String, data: JSObject) {
             try {
-                activeInstance?.notifyListeners(eventName, data, true)
+                activeInstance?.dispatchEvent(eventName, data)
             } catch (_: Exception) {
             }
         }
+    }
+
+    internal fun dispatchEvent(eventName: String, data: JSObject) {
+        notifyListeners(eventName, data, true)
     }
 
     override fun load() {
