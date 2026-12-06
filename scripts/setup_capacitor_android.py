@@ -49,10 +49,31 @@ def main() -> None:
     shutil.copy2(src_alarm_wav, raw_dir / "alarm.wav")
     print(f"Copied alarm.wav to {raw_dir / 'alarm.wav'}")
 
+    copy_launcher_icons(Path("android-native-widget/res"), Path("android/app/src/main/res"))
+
     patch_manifest(Path("android/app/src/main/AndroidManifest.xml"))
     patch_root_gradle(Path("android/build.gradle"))
     patch_app_gradle(Path("android/app/build.gradle"))
     print("Android Capacitor native alarm configuration completed successfully.")
+
+
+def copy_launcher_icons(src_res: Path, dst_res: Path) -> None:
+    copied = 0
+    for item in src_res.iterdir():
+        if item.is_dir() and item.name.startswith("mipmap-"):
+            target_dir = dst_res / item.name
+            target_dir.mkdir(parents=True, exist_ok=True)
+            for asset in item.iterdir():
+                if asset.is_file():
+                    shutil.copy2(asset, target_dir / asset.name)
+                    copied += 1
+    bg_xml = src_res / "values" / "ic_launcher_background.xml"
+    if bg_xml.exists():
+        values_dir = dst_res / "values"
+        values_dir.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(bg_xml, values_dir / "ic_launcher_background.xml")
+        copied += 1
+    print(f"Copied {copied} Agenda HP launcher icon assets to {dst_res}")
 
 
 def patch_manifest(manifest_path: Path) -> None:

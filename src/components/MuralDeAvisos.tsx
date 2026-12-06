@@ -104,8 +104,8 @@ export const MuralDeAvisos: React.FC<MuralDeAvisosProps> = ({
       date: '06 de Dezembro de 2026',
       title: 'Link Oficial, Atualização do index.html Único Offline & APK',
       content: [
-        'O endereço oficial de acesso e compartilhamento da Agenda HP é: https://agenda-perp-tua-calend-rio.ai.studio/ (disponível com QR Code e atalhos na aba Compartilhar Links).',
-        'Sempre que houver atualização de comunicados, datas ou notificações, toque no botão dourado "Baixar index.html" no topo do calendário (ou na Central de Solicitações) para gerar a versão mais recente do arquivo único offline e atualizar seu APK no construtor.'
+        'O endereço oficial de acesso e compartilhamento da Agenda HP é: https://agenda-perp-tua-calend-rio-740908182421.us-west1.run.app/ (disponível com QR Code e atalhos na aba Compartilhar Links).',
+        'Sempre que houver atualização de comunicados, datas ou notificações, você pode abrir pelo link oficial, baixar o index.html pelo navegador ou usar o APK nativo compilado pelo GitHub Actions.'
       ],
       actionLabel: onNavigateToShareLinks ? 'Ver Link Oficial e Compartilhar' : 'Baixar Arquivos para APK',
       onAction: onNavigateToShareLinks || onOpenAndroidModal || onOpenShareModal

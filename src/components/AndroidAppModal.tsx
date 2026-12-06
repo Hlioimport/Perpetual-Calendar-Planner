@@ -486,7 +486,7 @@ class MainActivity : BridgeActivity() {
                         <span>Etapa 1/10 - Tipo de Aplicativo:</span>
                       </p>
                       <p className="text-slate-300 pl-5">
-                        Escolha <strong>&quot;Website URL / Web App&quot;</strong> e cole o link: <code className="text-amber-300 font-mono select-all">https://agenda-perp-tua-calend-rio.ai.studio/</code>. (Se preferir 100% offline, escolha <em>&quot;Local File&quot;</em> e aponte para o <em>index.html</em>).
+                        Escolha <strong>&quot;Website URL / Web App&quot;</strong> e cole o link: <code className="text-amber-300 font-mono select-all">https://agenda-perp-tua-calend-rio-740908182421.us-west1.run.app/</code>. (Para o despertador nativo com tela apagada, use o APK oficial do GitHub Actions).
                       </p>
                     </div>
 
